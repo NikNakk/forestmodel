@@ -6,7 +6,8 @@
 \usage{
 forest_model(
   model,
-  panels = default_forest_panels(model, factor_separate_line = factor_separate_line, which_global_p = which_global_p),
+  panels = default_forest_panels(model,
+    factor_separate_line = factor_separate_line, which_global_p = which_global_p),
   covariates = NULL,
   exponentiate = NULL,
   funcs = NULL,
