@@ -397,7 +397,7 @@ panel_forest_plot <- function(forest_data,
       geom_text(aes(x, y, label = label, hjust = hjust, fontface = fontface),
         filter(forest_text, parse == parse_type),
         na.rm = TRUE, parse = parse_type,
-        size = format_options$text_size
+        size = format_options$text_size, family = forest_text_family(theme)
       )
   }
   main_plot <- main_plot +

@@ -13,3 +13,9 @@ theme_forest <- function() {
       axis.ticks.y = element_blank()
     )
 }
+
+# The default empty family delegates to the active graphics device.
+forest_text_family <- function(theme) {
+  family <- theme$text$family
+  if (is.null(family) || length(family) != 1L || is.na(family)) "" else family
+}

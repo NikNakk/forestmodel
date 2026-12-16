@@ -6,10 +6,14 @@
 #'   factors have their name on separate line
 #' @param trans_char character representation of transform for axes
 #'
+#' @param which_global_p Cox model-level significance test label.
 #' @return `list` ready to be passed to `forest_model`
 #' @export
 #'
-default_forest_panels <- function(model = NULL, factor_separate_line = FALSE, measure = NULL, trans_char = "I") {
+default_forest_panels <- function(model = NULL, factor_separate_line = FALSE, measure = NULL, trans_char = "I",
+                                  which_global_p = c("sctest", "logtest", "waldtest")) {
+  which_global_p <- match.arg(which_global_p)
+  global_text <- paste0("Reference; Global p (", global_p_label(which_global_p), "):")
   if (is.list(model) && inherits(model[[1]], "rma")) {
     model <- model[[1]]
   }
@@ -70,7 +74,7 @@ default_forest_panels <- function(model = NULL, factor_separate_line = FALSE, me
       forest_panel(width = 0.03, item = "vline", hjust = 0.5),
       forest_panel(
         width = 0.12,
-        display = if_else(reference, if_else(is_na(p.value), "Reference", "Reference;  Variable logrank:"),
+        display = if_else(reference, if_else(is_na(p.value), "Reference", global_text),
           sprintf("%0.2f (%0.2f, %0.2f)", trans(estimate), trans(conf.low), trans(conf.high))
         ),
         display_na = NA
@@ -87,4 +91,9 @@ default_forest_panels <- function(model = NULL, factor_separate_line = FALSE, me
     }
   }
   panels
+}
+
+# Label the statistic actually extracted from summary.coxph.
+global_p_label <- function(test) {
+  switch(test, sctest = "Score (logrank)", logtest = "Likelihood ratio", waldtest = "Wald")
 }

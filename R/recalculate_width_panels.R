@@ -10,8 +10,9 @@ recalculate_width_panels <-
     }
     n_text <- max(lengths(mapped_text))
 
-    family <- if (is.na(theme$text$family) || theme$text$family == "") "sans" else theme$text$family
-    fonts <- as.integer(factor(panel_positions$fontface, levels = c("plain", "bold")))
+    family <- forest_text_family(theme)
+    if (!nzchar(family)) family <- "sans"
+    fonts <- as.integer(factor(panel_positions$fontface, levels = c("plain", "bold", "italic", "bold.italic")))
 
 
     measured_widths <- lapply(seq(nrow(panel_positions)), function(i) {
