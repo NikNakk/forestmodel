@@ -82,7 +82,7 @@ test_that("subset, missingness and supplied covariance are handled", {
   s <- forest_continuous(at = c(30, 50, 80), reference = 50)
   a <- continuous_plot(fit, s)$plot_data$forest_data
   b <- continuous_plot(fit, s, continuous_vcov = vcov(fit) * 4)$plot_data$forest_data
-  expect_equal(b$std.error, 2 * a$std.error)
+  expect_equal(b$std.error[which(b$row_type == "continuous_contrast")], 2 * a$std.error[which(a$row_type == "continuous_contrast")])
   expect_equal(a$n[which(a$row_type == "continuous_heading")], nobs(fit))
   changed <- d
   changed$age <- changed$age + 1
@@ -100,7 +100,7 @@ test_that("curve geometry stays aligned with tick rows and common null axis", {
   curve <- rows$.curve[[which(vapply(rows$.curve, is.data.frame, logical(1)))]]
   expect_equal(curve$estimate[curve$reference], 0)
   expect_equal(curve$conf.low[curve$reference], 0)
-  path_idx <- which(vapply(p$plot$layers, function(l) inherits(l$geom, "GeomPath"), logical(1)))
+  path_idx <- which(vapply(p$plot$layers, function(l) identical(class(l$geom)[1L], "GeomPath"), logical(1)))
   polygon_idx <- which(vapply(p$plot$layers, function(l) inherits(l$geom, "GeomPolygon"), logical(1)))
   expect_length(path_idx, 1)
   expect_length(polygon_idx, 1)
@@ -135,10 +135,31 @@ test_that("multiple curves occupy distinct blocks and can be redrawn from plot_d
     age = forest_continuous(display = "curve"),
     other = forest_continuous(display = "curve")
   ), return_data = TRUE, recalculate_width = FALSE, recalculate_height = FALSE)
-  layer <- p$plot$layers[[which(vapply(p$plot$layers, function(l) inherits(l$geom, "GeomPath"), logical(1)))]]
+  layer <- p$plot$layers[[which(vapply(p$plot$layers, function(l) identical(class(l$geom)[1L], "GeomPath"), logical(1)))]]
   ranges <- lapply(split(layer$data$y, layer$data$group), range)
   expect_length(ranges, 2)
   expect_true(ranges[[1]][1] > ranges[[2]][2])
   expect_equal(ggplot2::ggplot_build(do.call(panel_forest_plot, p$plot_data))$data,
                ggplot2::ggplot_build(p$plot)$data)
+})
+
+test_that("conditional spline contrasts use the interaction design columns", {
+  d <- continuous_fixture()
+  d$y <- d$y + as.integer(d$group == "B") * d$age / 20
+  fit <- lm(y ~ splines::ns(age, 3) * group, d)
+  spec <- forest_continuous(at = c(30, 50, 70), reference = 50, by = "group")
+  rows <- continuous_plot(fit, spec)$plot_data$forest_data
+  for (g in levels(d$group)) {
+    r <- rows[which(rows$row_type == "continuous_contrast" &
+                      rows$continuous_condition == paste0("group=", g)), ]
+    grid <- data.frame(age = c(30, 50, 70), group = factor(g, levels = levels(d$group)))
+    pred <- predict(fit, grid)
+    expect_equal(r$estimate, unname(pred - pred[2L]), tolerance = 1e-9)
+    tt <- delete.response(terms(fit))
+    X <- model.matrix(tt, model.frame(tt, grid, xlev = fit$xlevels), contrasts.arg = fit$contrasts)
+    C <- sweep(X, 2, X[2, ], "-")
+    expect_equal(r$std.error, unname(sqrt(diag(C %*% vcov(fit) %*% t(C)))), tolerance = 1e-9)
+  }
+  expect_equal(sum(rows$row_type == "continuous_heading", na.rm = TRUE), 2)
+  expect_error(continuous_plot(fit, forest_continuous()), "require explicit condition")
 })

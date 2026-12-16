@@ -7,6 +7,9 @@
 #' @param label Optional variable label.
 #' @param conf.level Confidence level for pointwise Wald intervals.
 #' @param n_points Number of prediction points for a curve.
+#' @param condition Named list of scalar values for interacting predictors.
+#' @param by Name of a categorical interacting predictor; show one contrast
+#'   block per observed level, relative to the same reference value.
 #' @return A specification for the continuous argument of forest_model.
 #' @examples
 #' fit <- lm(mpg ~ splines::ns(wt, df = 3) + factor(am), data = mtcars)
@@ -19,7 +22,8 @@
 #' @export
 forest_continuous <- function(at = NULL, reference = NULL,
                               display = c("contrasts", "curve"),
-                              label = NULL, conf.level = 0.95, n_points = 101L) {
+                              label = NULL, conf.level = 0.95, n_points = 101L,
+                              condition = NULL, by = NULL) {
   display <- match.arg(display)
   numeric_values <- function(x) is.numeric(x) && length(x) > 0L && all(is.finite(x))
   if (!is.null(at) && !numeric_values(at)) stop("at must contain finite numeric values")
@@ -35,8 +39,17 @@ forest_continuous <- function(at = NULL, reference = NULL,
   if (!numeric_values(n_points) || length(n_points) != 1L || n_points < 2 || n_points != floor(n_points)) {
     stop("n_points must be an integer of at least two")
   }
+  if (!is.null(condition) && (!is.list(condition) || is.null(names(condition)) ||
+      anyNA(names(condition)) || any(!nzchar(names(condition))) || anyDuplicated(names(condition)) ||
+      any(!vapply(condition, function(x) is.atomic(x) && length(x) == 1L && !is.na(x), logical(1))))) {
+    stop("condition must be a named list of non-missing scalar values")
+  }
+  if (!is.null(by) && (!is.character(by) || length(by) != 1L || is.na(by) || !nzchar(by))) {
+    stop("by must name a single categorical interacting predictor")
+  }
+  if (!is.null(by) && by %in% names(condition)) stop("by cannot also appear in condition")
   structure(list(at = at, reference = reference, display = display, label = label,
-                 conf.level = conf.level, n_points = n_points), class = "forest_continuous")
+                 conf.level = conf.level, n_points = n_points, condition = condition, by = by), class = "forest_continuous")
 }
 
 # Recover raw fitting data, not the transformed matrix stored in model.frame.
@@ -71,6 +84,22 @@ continuous_design <- function(model, data) {
 }
 
 continuous_effect_rows <- function(model, variable, spec, data, vcov_matrix = NULL) {
+  if (inherits(spec, "forest_continuous") && !is.null(spec$by)) {
+    values <- data[[spec$by]]
+    if (!is.factor(values) && !is.character(values) && !is.logical(values)) {
+      stop("by must identify an observed categorical predictor")
+    }
+    levels <- if (is.factor(values)) levels(droplevels(values)) else sort(unique(values))
+    by <- spec$by
+    spec$by <- NULL
+    parts <- lapply(levels, function(value) {
+      one <- spec
+      one$condition <- c(spec$condition, setNames(list(value), by))
+      continuous_effect_rows(model, variable, one, data, vcov_matrix)
+    })
+    return(list(rows = dplyr::bind_rows(lapply(parts, function(x) x$rows)),
+                terms = unique(unlist(lapply(parts, function(x) x$terms)))))
+  }
   if (!inherits(spec, "forest_continuous")) stop("Use forest_continuous() for each specification")
   if (!inherits(model, c("lm", "glm", "coxph")) || inherits(model, c("gam", "rms", "mlm", "coxphms", "coxph.penal"))) {
     stop("Continuous effects currently support ordinary lm, glm and coxph models")
@@ -80,9 +109,27 @@ continuous_effect_rows <- function(model, variable, spec, data, vcov_matrix = NU
   term_vars <- lapply(labels, function(x) all.vars(str2lang_compat(x)))
   matched <- which(vapply(term_vars, function(x) variable %in% x, logical(1)))
   if (!length(matched)) stop("No model term found for continuous variable ", variable)
-  if (any(vapply(term_vars[matched], function(x) length(x) != 1L, logical(1))) ||
-      any(attr(tt, "order")[matched] != 1L)) {
-    stop("Interactions or multivariable transformations involving ", variable, " are not supported")
+  modifiers <- setdiff(unique(unlist(term_vars[matched])), variable)
+  if (!all(modifiers %in% names(spec$condition))) {
+    stop("Interactions involving ", variable, " require explicit condition or by values: ",
+         paste(setdiff(modifiers, names(spec$condition)), collapse = ", "))
+  }
+  if (!all(names(spec$condition) %in% modifiers)) stop("condition must name interacting predictors only")
+  condition_data <- function(new) {
+    for (nm in names(spec$condition)) {
+      val <- spec$condition[[nm]]
+      old <- data[[nm]]
+      if (is.factor(old)) {
+        if (!as.character(val) %in% levels(old)) stop("Unknown condition level for ", nm)
+        new[[nm]] <- factor(rep(as.character(val), nrow(new)), levels = levels(old), ordered = is.ordered(old))
+      } else {
+        if (is.character(old) && !val %in% old) stop("Unknown condition level for ", nm)
+        if (is.numeric(old) && (!is.numeric(val) || !is.finite(val))) stop("Numeric condition required for ", nm)
+        if (is.logical(old) && !is.logical(val)) stop("Logical condition required for ", nm)
+        new[[nm]] <- rep(val, nrow(new))
+      }
+    }
+    new
   }
   if (length(attr(tt, "offset")) || !is.null(model$offset) ||
       any(grepl("(^|::)(strata|tt|frailty|pspline|ridge|cluster)\\(", labels))) {
@@ -128,12 +175,12 @@ continuous_effect_rows <- function(model, variable, spec, data, vcov_matrix = NU
   if (any(!is.finite(V)) || !isSymmetric(unname(V), tol = 1e-8)) stop("Invalid coefficient covariance matrix")
   new <- data[rep(1L, length(at) + 1L), , drop = FALSE]
   new[[variable]] <- c(at, ref)
-  X <- continuous_design(model, new)[, names(beta), drop = FALSE]
+  X <- continuous_design(model, condition_data(new))[, names(beta), drop = FALSE]
   D <- sweep(X[seq_along(at), , drop = FALSE], 2, X[nrow(X), ], "-")
-  estimate <- drop(D %*% beta)
+  estimate <- unname(drop(D %*% beta))
   variance <- rowSums((D %*% V) * D)
   if (any(!is.finite(variance)) || any(variance < -1e-10)) stop("Invalid contrast variance")
-  se <- sqrt(pmax(variance, 0))
+  se <- unname(sqrt(pmax(variance, 0)))
   use_t <- inherits(model, "lm") && !inherits(model, "glm") && is.null(vcov_matrix)
   crit <- if (use_t) stats::qt((1 + spec$conf.level) / 2, stats::df.residual(model)) else stats::qnorm((1 + spec$conf.level) / 2)
   p <- if (use_t) 2 * stats::pt(-abs(estimate / se), stats::df.residual(model)) else 2 * stats::pnorm(-abs(estimate / se))
@@ -143,17 +190,41 @@ continuous_effect_rows <- function(model, variable, spec, data, vcov_matrix = NU
   assigned <- attr(fit_x, "assign")
   cols <- intersect(colnames(fit_x)[assigned %in% matched], names(beta))
   p_global <- NA_real_
-  if (length(cols)) {
-    b <- beta[cols]
-    W <- tryCatch(drop(crossprod(b, solve(V[cols, cols, drop = FALSE], b))), error = function(e) NA_real_)
+  if (length(modifiers)) {
+    # Joint conditional Wald test over a dense grid of the observed predictor
+    # range. Independent design contrasts avoid arbitrary basis coefficients.
+    grid <- data[rep(1L, 102L), , drop = FALSE]
+    grid[[variable]] <- c(seq(bounds[1], bounds[2], length.out = 101L), ref)
+    Z <- continuous_design(model, condition_data(grid))[, names(beta), drop = FALSE]
+    G <- sweep(Z[-nrow(Z), , drop = FALSE], 2, Z[nrow(Z), ], "-")
+    q <- qr(t(G))
+    rank <- q$rank
+    if (rank > 0L) {
+      G <- G[q$pivot[seq_len(rank)], , drop = FALSE]
+      b <- drop(G %*% beta)
+      S <- G %*% V %*% t(G)
+    }
+  } else {
+    rank <- length(cols)
+    if (rank > 0L) {
+      b <- beta[cols]
+      S <- V[cols, cols, drop = FALSE]
+    }
+  }
+  if (rank > 0L) {
+    W <- tryCatch(drop(crossprod(b, solve(S, b))), error = function(e) NA_real_)
     if (is.finite(W) && W >= 0) {
-      p_global <- if (use_t) stats::pf(W / length(cols), length(cols), stats::df.residual(model), lower.tail = FALSE) else stats::pchisq(W, length(cols), lower.tail = FALSE)
+      p_global <- if (use_t) stats::pf(W / rank, rank, stats::df.residual(model), lower.tail = FALSE) else stats::pchisq(W, rank, lower.tail = FALSE)
     }
   }
   result <- tibble::tibble(continuous_value = at, estimate = estimate, std.error = se,
                            conf.low = estimate - crit * se, conf.high = estimate + crit * se,
                            p.value = p, reference = at == ref)
   label <- spec$label %||% attr(observed, "label", exact = TRUE) %||% variable
+  if (length(spec$condition)) {
+    conditioning <- paste(paste(names(spec$condition), unlist(spec$condition), sep = "="), collapse = ", ")
+    label <- paste0(label, " (", conditioning, ")")
+  }
   # An explicit header permits term-level statistics without pretending that
   # the contrast rows represent disjoint patient groups.
   heading <- tibble::tibble(variable = label, n = length(observed), p.global = p_global,
@@ -172,6 +243,7 @@ continuous_effect_rows <- function(model, variable, spec, data, vcov_matrix = NU
   out <- dplyr::bind_rows(heading, out)
   out$term_label <- labels[matched[1L]]
   out$continuous_reference <- ref
+  out$continuous_condition <- if (length(spec$condition)) conditioning else NA_character_
   list(rows = out, terms = labels[matched])
 }
 

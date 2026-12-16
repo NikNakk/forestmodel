@@ -8,8 +8,9 @@
 #' @param funcs optional list of functions required for formatting \code{panels$display}
 #' @param factor_separate_line whether to show the factor variable name on a separate line
 #' @param theme theme to apply to the plot
-#' @param limits limits of the forest plot on the X-axis (taken as the range of the data
-#'   by default)
+#' @param limits Two finite increasing limits on the coefficient scale. Graphical
+#'   estimates outside the limits are omitted; intersecting intervals are clipped
+#'   with arrows, while numeric text retains the original estimates.
 #' @param breaks breaks to appear on the X-axis (note these will be exponentiated
 #'   if \code{exponentiate == TRUE})
 #' @param return_data return the data to produce the plot as well as the plot itself
@@ -53,9 +54,13 @@
 #'  requested. Wald intervals are pointwise; the overall p-value is a joint Wald
 #'  test of the predictor's coefficients, not a test of non-linearity. Counts on
 #'  heading rows refer to the complete analysis sample, not individual contrasts.
-#'  Single-model additive lm, glm and ordinary coxph fits are supported; interactions
-#'  involving the selected predictor, offsets and special Cox terms are unsupported.
+#'  Single-model lm, glm and ordinary coxph fits are supported; interactions
+#'  require explicit condition or by values. Offsets and special Cox terms are unsupported.
 #'  Curves require equally spaced tick values and limits containing the entire band.
+#'  Interaction terms and multi-column terms are shown as their fitted coefficients.
+#'  For counting-process Cox models N denotes analysis intervals (not unique patients),
+#'  and person-time is the sum of stop minus start. Non-treatment factor coding
+#'  is shown without a synthetic reference level.
 #'
 #'  The \code{panels} parameter is a \code{list} of lists each of which have an element
 #'  \code{width}
@@ -203,118 +208,12 @@ forest_model <- function(model,
 
   stopifnot(is.list(panels))
 
-  remove_backticks <- function(x) {
-    gsub("^`|`$|\\\\(?=`)|`(?=:)|(?<=:)`", "", x, perl = TRUE)
-  }
-
   make_forest_terms <- function(model) {
-    tidy_model <- broom::tidy(model, conf.int = TRUE)
-    data <- stats::model.frame(model)
-
-    forest_terms <- tibble::tibble(
-      term_label = attr(model$terms, "term.labels"),
-      variable = remove_backticks(term_label)
-    ) %>%
-      inner_join(
-        tibble::tibble(
-          variable = names(attr(model$terms, "dataClasses"))[-1],
-          class = attr(model$terms, "dataClasses")[-1]
-        ),
-        by = "variable"
-      )
-
-    forest_labels <- tibble::tibble(
-      variable = names(data),
-      label = vapply(
-        data,
-        function(x) attr(x, "label", exact = TRUE) %||% NA_character_,
-        character(1)
-      ) %>%
-        coalesce(variable)
-    )
-
-    create_term_data <- function(term_row) {
-      if (!is.na(term_row$class)) {
-        var <- term_row$variable
-        if (term_row$class %in% c("factor", "character")) {
-          tab <- table(data[, var])
-          if (!any(paste0(term_row$term_label, names(tab)) %in% tidy_model$term)) {
-            # Filter out terms not in final model summary (e.g. strata)
-            out <- tibble::tibble(variable = NA)
-          } else {
-            out <- data.frame(
-              term_row,
-              level = names(tab),
-              level_no = 1:length(tab),
-              n = as.integer(tab),
-              total = sum(as.integer(tab)),
-              stringsAsFactors = FALSE
-            )
-            if (factor_separate_line) {
-              out <- bind_rows(tibble::as_tibble(term_row), out)
-            }
-            if (inherits(model, "coxph")) {
-              data_event <- bind_cols(data[, -1, drop = FALSE],
-                .event_time = data[, 1][, "time"],
-                .event_status = data[, 1][, "status"]
-              )
-              event_detail_tab <- data_event %>%
-                group_by(!!as.name(var)) %>%
-                summarise(
-                  person_time = sum(.event_time),
-                  n_events = sum(.event_status)
-                )
-              colnames(event_detail_tab)[1] <- "level"
-              event_detail_tab$level <- as.character(event_detail_tab$level)
-              out <- out %>% left_join(event_detail_tab, by = "level")
-            }
-          }
-        } else {
-          out <- data.frame(term_row,
-            level = NA, level_no = NA, n = sum(!is.na(data[, var])),
-            total = sum(!is.na(data[, var])),
-            stringsAsFactors = FALSE
-          )
-          if (term_row$class == "logical") {
-            out$term_label <- paste0(term_row$term_label, "TRUE")
-            if (n_logical_true_only) {
-              out$n <- sum(data[, var], na.rm = TRUE)
-            }
-          }
-        }
-      } else {
-        out <- data.frame(term_row, level = NA, level_no = NA, n = NA, stringsAsFactors = FALSE)
-      }
-      out
-    }
-    forest_terms <- forest_terms %>%
-      rowwise() %>%
-      do(create_term_data(.)) %>%
-      ungroup() %>%
-      filter(!is.na(variable)) %>%
-      mutate(term = paste0(term_label, replace(level, is.na(level), ""))) %>%
-      left_join(tidy_model, by = "term") %>%
-      mutate(
-        reference = ifelse(is.na(level_no), FALSE, level_no == 1),
-        estimate = ifelse(reference, 0, estimate),
-        variable = ifelse(is.na(variable), remove_backticks(term), variable)
-      ) %>%
-      mutate(
-        variable = ifelse(is.na(level_no) | (level_no == 1 & !factor_separate_line), variable, NA)
-      ) %>%
-      left_join(
-        forest_labels,
-        by = "variable"
-      ) %>%
-      mutate(
-        variable = coalesce(label, variable)
-      )
+    forest_terms <- model_forest_terms(model, factor_separate_line, n_logical_true_only)
     if (!is.null(continuous)) {
       source_data <- continuous_model_data(model, continuous_data)
       original_order <- attr(stats::terms(model), "term.labels")
       forest_terms$.term_order <- match(forest_terms$term_label, original_order)
-      logical_rows <- is.na(forest_terms$.term_order) & forest_terms$class %in% "logical"
-      forest_terms$.term_order[logical_rows] <- match(sub("TRUE$", "", forest_terms$term_label[logical_rows]), original_order)
       for (v in names(continuous)) {
         effect <- continuous_effect_rows(model, v, continuous[[v]], source_data, continuous_vcov)
         forest_terms <- forest_terms[!forest_terms$term_label %in% effect$terms, , drop = FALSE]

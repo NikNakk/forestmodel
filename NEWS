@@ -1,6 +1,10 @@
 forestmodel development version
 -------------------------------
 * Add opt-in continuous predictor contrasts and vertical effect curves, with joint Wald tests.
+* Restore interaction and multi-column terms and respect actual factor coding.
+* Fix counting-process Cox person-time and factor labels.
+* Clip graphical estimates and confidence intervals to explicit limits and handle extreme axes.
+* Modernize CI.
 
 forestmodel 0.6.4 (2022-03-10)
 ------------------------------

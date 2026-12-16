@@ -98,8 +98,9 @@ Use `return_data = TRUE` for extracted values (dense curve values are in
 the `.curve` list-column). Supply `continuous_data` if original data cannot
 be recovered, preserving original row names. `continuous_vcov` overrides
 the covariance matrix only for the requested continuous contrasts.
-The feature is opt-in and currently supports single, additive fits using
-`lm`, `glm` and ordinary `coxph`. Interactions involving the predictor,
-offsets, special Cox terms and rank-deficient fits are not supported.
+The feature is opt-in and currently supports single fits using
+`lm`, `glm` and ordinary `coxph`. Interactions involving the predictor require explicit conditioning. Offsets, special Cox terms and rank-deficient fits are not supported.
 Curve ticks must be equally spaced, with the reference inside their range;
 explicit limits must contain the full confidence band.
+
+Conditional contrasts: use `forest_continuous(condition = list(sex = "Female"))` or `forest_continuous(by = "sex")` for a separate block per observed category. All blocks use the same reference value and the complete analysis-sample N; their joint Wald tests are conditional on the stated modifier values, not interaction tests.
