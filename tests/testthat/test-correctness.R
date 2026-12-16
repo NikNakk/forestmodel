@@ -7,8 +7,11 @@ test_that("interaction and multi-column terms are not silently lost", {
   d <- mtcars
   d$am <- factor(d$am)
   d$cyl <- factor(d$cyl)
+  set.seed(42)
+  g <- data.frame(x = rnorm(300), group = factor(rep(1:3, each = 100)),
+                  y = rbinom(300, 1, 0.5))
   for (fit in list(lm(mpg ~ wt * am + cyl, d),
-                   glm(am ~ wt * cyl, binomial(), d),
+                   glm(y ~ x * group, binomial(), g),
                    lm(mpg ~ splines::ns(wt, 3) + am, d))) {
     r <- fixed_forest(fit)$plot_data$forest_data
     coefficients <- setdiff(names(coef(fit)), "(Intercept)")
