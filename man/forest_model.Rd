@@ -44,8 +44,7 @@ forest_model(
 
 \item{theme}{theme to apply to the plot}
 
-\item{limits}{limits of the forest plot on the X-axis (taken as the range of the data
-by default)}
+\item{limits}{Two finite increasing limits on the coefficient scale. Graphical estimates outside the limits are omitted; intersecting intervals are clipped with arrows, while numeric text retains the original estimates.}
 
 \item{breaks}{breaks to appear on the X-axis (note these will be exponentiated
 if \code{exponentiate == TRUE})}
@@ -88,6 +87,8 @@ This function takes the model output from one of the common model functions in
  \code{\link[survival]{coxph}}). If a \code{label} attribute was present on any of the
  columns in the original data (e.g. from the \code{labelled} package),
  this label is used in preference to the column name.
+
+ Interaction terms and multi-column terms are shown as their fitted coefficients. For counting-process Cox models N denotes analysis intervals (not unique patients), and person-time is the sum of stop minus start. Non-treatment factor coding is shown without a synthetic reference level.
 
  The \code{panels} parameter is a \code{list} of lists each of which have an element
  \code{width}

@@ -22,6 +22,8 @@ utils::globalVariables(names = c(
   "text_x",
   "xmin",
   "xmax",
+  "xmin2",
+  "xmax2",
   "ymin",
   "ymax",
   "x",

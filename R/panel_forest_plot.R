@@ -131,23 +131,8 @@ panel_forest_plot <- function(forest_data,
 
   forest_panel <- which(panel_positions$item == "forest")
 
-  if (is.null(limits)) {
-    x_min_max <- c(mapped_data$xmin, mapped_data$xmax)
-    x_min_max <- x_min_max[is.finite(x_min_max)]
-    forest_min_max <- range(x_min_max)
-    if (!is.na(forest_line_x <- panel_positions$line_x[forest_panel])) {
-      if (forest_min_max[2] < forest_line_x) {
-        forest_min_max[2] <- forest_line_x
-        message("Resized limits to included dashed line in forest panel")
-      }
-      if (forest_min_max[1] > forest_line_x) {
-        forest_min_max[1] <- forest_line_x
-        message("Resized limits to included dashed line in forest panel")
-      }
-    }
-  } else {
-    forest_min_max <- limits
-  }
+  forest_min_max <- forest_axis_limits(mapped_data$x, mapped_data$xmin, mapped_data$xmax,
+                                       limits, panel_positions$line_x[forest_panel], exclude_infinite_cis)
 
   if (!is.null(recalculate_height) && !(identical(recalculate_height, FALSE))) {
     if (identical(recalculate_height, TRUE)) {
@@ -314,25 +299,31 @@ panel_forest_plot <- function(forest_data,
 
   forest_hlines <- mutate(forest_hlines, group = (row_number() + 1) %/% 2)
 
-  if (is.null(breaks)) {
-    if (identical(trans, exp)) {
-      breaks <- log(grDevices::axisTicks(log10(exp(forest_min_max)), TRUE))
-    } else {
-      breaks <- grDevices::axisTicks(forest_min_max, FALSE)
-    }
-    breaks <- breaks[breaks >= forest_min_max[1] & breaks <= forest_min_max[2]]
-  }
+  if (is.null(breaks)) breaks <- forest_axis_breaks(forest_min_max, trans)
 
+  # Preserve the original rows and labels, but prevent graphical spillover into
+  # text panels. Only intersecting confidence intervals are drawn.
   if (exclude_infinite_cis) {
-    mapped_data <- mapped_data %>%
-      mutate_at(
-        vars(x, xmin, xmax),
-        list(~if_else(
-          is.infinite(x) | is.infinite(xmin) | is.infinite(xmax),
-          NA_real_,
-          .
-        ))
-      )
+    invalid <- is.infinite(mapped_data$x) | is.infinite(mapped_data$xmin) | is.infinite(mapped_data$xmax)
+    mapped_data$x[invalid] <- mapped_data$xmin[invalid] <- mapped_data$xmax[invalid] <- NA_real_
+  }
+  if (!is.null(limits)) {
+    lo <- limits[1L]; hi <- limits[2L]
+    mapped_data$x[!is.na(mapped_data$x) & (mapped_data$x < lo | mapped_data$x > hi)] <- NA_real_
+    overlap <- !is.na(mapped_data$xmin) & !is.na(mapped_data$xmax) &
+      mapped_data$xmin <= hi & mapped_data$xmax >= lo
+    mapped_data$arrow_tag.l <- overlap & mapped_data$xmin < lo
+    mapped_data$arrow_tag.r <- overlap & mapped_data$xmax > hi
+    mapped_data$xmin2 <- ifelse(overlap, pmax(mapped_data$xmin, lo), NA_real_)
+    mapped_data$xmax2 <- ifelse(overlap, pmin(mapped_data$xmax, hi), NA_real_)
+    # Diamonds are only meaningful when their point and full interval are visible.
+    # For an intersecting truncated diamond use a normal interval with arrows.
+    mapped_data$diamond <- mapped_data$diamond & overlap &
+      !mapped_data$arrow_tag.l & !mapped_data$arrow_tag.r & !is.na(mapped_data$x)
+    if (exists("forest_diamonds", inherits = FALSE)) {
+      keep_groups <- unique(forest_diamonds$group[forest_diamonds$y %in% mapped_data$y[mapped_data$diamond]])
+      forest_diamonds <- forest_diamonds[forest_diamonds$group %in% keep_groups, , drop = FALSE]
+    }
   }
 
   main_plot <- ggplot(forest_data)
@@ -354,44 +345,36 @@ panel_forest_plot <- function(forest_data,
     )
 
   # Add arrow here
-  if ("arrow_tag.r" %in% colnames(forest_data)) {
-    mapped_data <- mapped_data %>%
-      mutate(
-        arrow_tag.l = forest_data$arrow_tag.l,
-        arrow_tag.r = forest_data$arrow_tag.r,
-        xmin2 = forest_data$plot_range.low,
-        xmax2 = forest_data$plot_range.high
-      )
-
+  if (!is.null(limits)) {
     main_plot <- main_plot +
-      geom_errorbarh(aes(y = y, xmin = .data$xmin2, xmax = .data$xmax2),
-        filter(mapped_data, !diamond & !(is.na(xmin) & is.na(xmax))),
+      forest_errorbarh(aes(y = y, xmin = .data$xmin2, xmax = .data$xmax2),
+        filter(mapped_data, !diamond & !is.na(xmin2) & !is.na(xmax2)),
         colour = format_options$colour, height = 0
       )
 
     main_plot <- main_plot +
       geom_segment(aes(.data$xmin2, y, xend = .data$xmax2, yend = y),
-        filter(mapped_data, .data$arrow_tag.r),
+        filter(mapped_data, !diamond & .data$arrow_tag.r),
         arrow = arrow(length = unit(0.08, "inches"))
       )
     main_plot <- main_plot +
       geom_segment(aes(.data$xmin2, y, xend = .data$xmax2, yend = y),
-        filter(mapped_data, .data$arrow_tag.l),
+        filter(mapped_data, !diamond & .data$arrow_tag.l),
         arrow = arrow(length = unit(0.08, "inches"), ends = "first")
       )
     main_plot <- main_plot +
       geom_segment(
         aes(.data$xmax2, y - 0.075, xend = .data$xmax2, yend = y + 0.075),
-        filter(mapped_data, !.data$arrow_tag.r)
+        filter(mapped_data, !diamond & !is.na(xmax2) & !.data$arrow_tag.r)
       )
     main_plot <- main_plot +
       geom_segment(
         aes(.data$xmin2, y - 0.075, xend = .data$xmin2, yend = y + 0.075),
-        filter(mapped_data, !.data$arrow_tag.l)
+        filter(mapped_data, !diamond & !is.na(xmin2) & !.data$arrow_tag.l)
       )
   } else {
     main_plot <- main_plot +
-      geom_errorbarh(aes(y = y, xmin = xmin, xmax = xmax),
+      forest_errorbarh(aes(y = y, xmin = xmin, xmax = xmax),
         filter(mapped_data, !diamond & !(is.na(xmin) & is.na(xmax))),
         colour = format_options$colour, height = 0.15
       )
@@ -427,7 +410,7 @@ panel_forest_plot <- function(forest_data,
     guides(size = "none") +
     scale_x_continuous(
       breaks = breaks,
-      labels = sprintf("%g", trans(breaks)),
+      labels = forest_axis_labels(breaks, trans),
       expand = c(0, 0)
     ) +
     scale_y_continuous(expand = c(0, 0)) +

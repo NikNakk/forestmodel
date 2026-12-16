@@ -1,3 +1,10 @@
+forestmodel development version
+-------------------------------
+* Restore interaction and multi-column terms and respect actual factor coding.
+* Fix counting-process Cox person-time and factor labels.
+* Clip graphical estimates and confidence intervals to explicit limits and handle extreme axes.
+* Modernize CI.
+
 forestmodel 0.6.4 (2022-03-10)
 ------------------------------
 * Add code coverage checks
