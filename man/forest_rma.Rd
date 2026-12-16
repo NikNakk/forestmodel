@@ -55,8 +55,9 @@ all studies, or a list of numeric vectors if more than one model is to be plotte
 
 \item{theme}{theme to apply to the plot}
 
-\item{limits}{limits of the forest plot on the X-axis (taken as the range of the data
-by default)}
+\item{limits}{Two finite increasing limits on the coefficient scale. Graphical
+estimates outside the limits are omitted; intersecting intervals are clipped
+with arrows, while numeric text retains the original estimates.}
 
 \item{breaks}{breaks to appear on the X-axis (note these will be exponentiated
 if \code{exponentiate == TRUE})}

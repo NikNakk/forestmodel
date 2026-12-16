@@ -74,6 +74,7 @@ print(forest_model(coxph(Surv(time, status) ~ ., pretty_lung),
 
 <img src="man/figures/README-select_variables-1.png" width="100%" />
 
+<<<<<<< HEAD
 ### Continuous predictors
 
 Display adjusted contrasts for a spline or other continuous predictor rather
@@ -104,3 +105,6 @@ Curve ticks must be equally spaced, with the reference inside their range;
 explicit limits must contain the full confidence band.
 
 Conditional contrasts: use `forest_continuous(condition = list(sex = "Female"))` or `forest_continuous(by = "sex")` for a separate block per observed category. All blocks use the same reference value and the complete analysis-sample N; their joint Wald tests are conditional on the stated modifier values, not interaction tests.
+=======
+See the [publication customisation guide](inst/doc/customisation.md) for headings, custom p-values, model lists, limits and fixed-size exports.
+>>>>>>> origin/feature/publication-quality

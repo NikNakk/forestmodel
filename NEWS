@@ -5,6 +5,8 @@ forestmodel development version
 * Fix counting-process Cox person-time and factor labels.
 * Clip graphical estimates and confidence intervals to explicit limits and handle extreme axes.
 * Modernize CI.
+* Select Cox score, likelihood-ratio or Wald global tests while retaining the score default.
+* Apply theme text family consistently and add plot customisation and export guidance.
 
 forestmodel 0.6.4 (2022-03-10)
 ------------------------------

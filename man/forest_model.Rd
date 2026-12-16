@@ -6,7 +6,8 @@
 \usage{
 forest_model(
   model,
-  panels = default_forest_panels(model, factor_separate_line = factor_separate_line),
+  panels = default_forest_panels(model, factor_separate_line = factor_separate_line,
+    which_global_p = which_global_p),
   covariates = NULL,
   exponentiate = NULL,
   funcs = NULL,
@@ -25,7 +26,8 @@ forest_model(
   n_logical_true_only = FALSE,
   continuous = NULL,
   continuous_data = NULL,
-  continuous_vcov = NULL
+  continuous_vcov = NULL,
+  which_global_p = c("sctest", "logtest", "waldtest")
 )
 }
 \arguments{
@@ -47,7 +49,9 @@ forest_model(
 
 \item{theme}{theme to apply to the plot}
 
-\item{limits}{Two finite increasing limits on the coefficient scale. Graphical estimates outside the limits are omitted; intersecting intervals are clipped with arrows, while numeric text retains the original estimates.}
+\item{limits}{Two finite increasing limits on the coefficient scale. Graphical
+estimates outside the limits are omitted; intersecting intervals are clipped
+with arrows, while numeric text retains the original estimates.}
 
 \item{breaks}{breaks to appear on the X-axis (note these will be exponentiated
 if \code{exponentiate == TRUE})}
@@ -79,9 +83,13 @@ covariates}
 \item{continuous}{Named list of specifications from \code{\link{forest_continuous}}.
 Names are original numeric predictor names, not spline expressions.}
 
-\item{continuous_data}{Optional original fitting data for continuous effects. Row names must match the model frame; required when raw data cannot be recovered.}
+\item{continuous_data}{Optional original fitting data for continuous effects.
+Row names must match the model frame; required when raw data cannot be recovered.}
 
-\item{continuous_vcov}{Optional named coefficient covariance matrix for continuous effects only. The other coefficient intervals are unchanged.}
+\item{continuous_vcov}{Optional named coefficient covariance matrix for continuous
+effects only. The other coefficient intervals are unchanged.}
+
+\item{which_global_p}{Cox model-level test: score (default), likelihood-ratio, or Wald.}
 }
 \value{
 A ggplot ready for display or saving, or (with \code{return_data == TRUE},
@@ -106,7 +114,10 @@ This function takes the model output from one of the common model functions in
  Single-model lm, glm and ordinary coxph fits are supported; interactions
  require explicit condition or by values. Offsets and special Cox terms are unsupported.
  Curves require equally spaced tick values and limits containing the entire band.
- Interaction terms and multi-column terms are shown as their fitted coefficients. For counting-process Cox models N denotes analysis intervals (not unique patients), and person-time is the sum of stop minus start. Non-treatment factor coding is shown without a synthetic reference level.
+ Interaction terms and multi-column terms are shown as their fitted coefficients.
+ For counting-process Cox models N denotes analysis intervals (not unique patients),
+ and person-time is the sum of stop minus start. Non-treatment factor coding
+ is shown without a synthetic reference level.
 
  The \code{panels} parameter is a \code{list} of lists each of which have an element
  \code{width}

@@ -26,4 +26,4 @@ Suggests:
     covr,
     testthat,
     vdiffr
-RoxygenNote: 7.1.2
+Config/roxygen2/version: 8.0.0
