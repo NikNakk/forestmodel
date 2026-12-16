@@ -1,3 +1,7 @@
+forestmodel development version
+-------------------------------
+* Add opt-in continuous predictor contrasts and vertical effect curves, with joint Wald tests.
+
 forestmodel 0.6.4 (2022-03-10)
 ------------------------------
 * Add code coverage checks

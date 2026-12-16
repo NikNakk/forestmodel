@@ -31,6 +31,13 @@
 #' @param n_logical_true_only whether to only count TRUE values in n for logical
 #'   covariates
 #'
+#' @param continuous Named list of specifications from \code{\link{forest_continuous}}.
+#'   Names are original numeric predictor names, not spline expressions.
+#' @param continuous_data Optional original fitting data for continuous effects.
+#'   Row names must match the model frame; required when raw data cannot be recovered.
+#' @param continuous_vcov Optional named coefficient covariance matrix for continuous
+#'   effects only. The other coefficient intervals are unchanged.
+#'
 #' @return A ggplot ready for display or saving, or (with \code{return_data == TRUE},
 #'   a \code{list} with the parameters to call \code{\link{panel_forest_plot}} in the
 #'   element \code{plot_data} and the ggplot itself in the element \code{plot})
@@ -40,6 +47,15 @@
 #'  \code{\link[survival]{coxph}}). If a \code{label} attribute was present on any of the
 #'  columns in the original data (e.g. from the \code{labelled} package),
 #'  this label is used in preference to the column name.
+#'
+#'  Continuous effects are opt-in. They represent differences in the linear
+#'  predictor relative to a specified value, exponentiated only for display when
+#'  requested. Wald intervals are pointwise; the overall p-value is a joint Wald
+#'  test of the predictor's coefficients, not a test of non-linearity. Counts on
+#'  heading rows refer to the complete analysis sample, not individual contrasts.
+#'  Single-model additive lm, glm and ordinary coxph fits are supported; interactions
+#'  involving the selected predictor, offsets and special Cox terms are unsupported.
+#'  Curves require equally spaced tick values and limits containing the entire band.
 #'
 #'  The \code{panels} parameter is a \code{list} of lists each of which have an element
 #'  \code{width}
@@ -136,8 +152,21 @@ forest_model <- function(model,
                          recalculate_width = TRUE, recalculate_height = TRUE,
                          model_list = NULL, merge_models = FALSE, exclude_infinite_cis = TRUE,
                          show_global_p = c("none", "bottom", "aside"),
-                         n_logical_true_only = FALSE) {
+                         n_logical_true_only = FALSE, continuous = NULL,
+                         continuous_data = NULL, continuous_vcov = NULL) {
+  default_panels <- missing(panels)
+  if (!is.null(continuous)) {
+    if (!is.list(continuous) || !length(continuous) || is.null(names(continuous)) ||
+        anyNA(names(continuous)) || any(!nzchar(names(continuous))) ||
+        anyDuplicated(names(continuous))) {
+      stop("continuous must be a uniquely named list of forest_continuous specifications")
+    }
+    if (!is.null(model_list)) stop("Continuous effects currently require a single model")
+  }
   show_global_p <- match.arg(show_global_p)
+  if (!is.null(continuous) && show_global_p == "aside") {
+    stop("show_global_p = 'aside' is not supported with continuous effects")
+  }
   mapping <- aes(estimate, xmin = conf.low, xmax = conf.high)
   if (!is.null(model_list)) {
     if (!is.list(model_list)) {
@@ -280,8 +309,30 @@ forest_model <- function(model,
       mutate(
         variable = coalesce(label, variable)
       )
+    if (!is.null(continuous)) {
+      source_data <- continuous_model_data(model, continuous_data)
+      original_order <- attr(stats::terms(model), "term.labels")
+      forest_terms$.term_order <- match(forest_terms$term_label, original_order)
+      logical_rows <- is.na(forest_terms$.term_order) & forest_terms$class %in% "logical"
+      forest_terms$.term_order[logical_rows] <- match(sub("TRUE$", "", forest_terms$term_label[logical_rows]), original_order)
+      for (v in names(continuous)) {
+        effect <- continuous_effect_rows(model, v, continuous[[v]], source_data, continuous_vcov)
+        forest_terms <- forest_terms[!forest_terms$term_label %in% effect$terms, , drop = FALSE]
+        if (is.null(covariates) || v %in% covariates || any(effect$terms %in% covariates)) {
+          effect$rows$.term_order <- match(effect$terms[1L], original_order)
+          effect$rows$continuous_name <- v
+          forest_terms <- bind_rows(forest_terms, effect$rows)
+        }
+      }
+      forest_terms <- forest_terms[order(forest_terms$.term_order), , drop = FALSE]
+      forest_terms$.term_order <- NULL
+    }
     if (!is.null(covariates)) {
-      forest_terms <- filter(forest_terms, term_label %in% covariates)
+      keep <- forest_terms$term_label %in% covariates
+      if ("continuous_name" %in% names(forest_terms)) {
+        keep <- keep | !is.na(forest_terms$continuous_name)
+      }
+      forest_terms <- forest_terms[keep, , drop = FALSE]
     }
 
     if (show_global_p != "none") {
@@ -314,6 +365,12 @@ forest_model <- function(model,
     }
   } else {
     forest_terms <- make_forest_terms(model)
+  }
+
+  if (!is.null(continuous) && default_panels && "p.global" %in% names(forest_terms)) {
+    # Keep the legacy coefficient p column; explicitly label joint tests.
+    panels[[9]]$display_na <- quo(ifelse(is.na(p.global), NA_character_,
+                                         paste0("Overall: ", format.pval(p.global, digits = 2, eps = 0.001))))
   }
 
   # #use_exp <- grepl("exp", deparse(trans))

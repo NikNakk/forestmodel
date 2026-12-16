@@ -1,0 +1,44 @@
+name: Continuous predictor tests
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'R/**'
+      - 'tests/**'
+      - 'DESCRIPTION'
+      - 'NAMESPACE'
+      - '.github/workflows/continuous-predictors.yaml'
+  workflow_dispatch:
+
+jobs:
+  continuous:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::testthat, any::pkgload
+          needs: check
+      - name: Statistical and graphical geometry tests
+        run: Rscript -e 'testthat::test_local(filter = "continuous")'
+      - name: Render review plots
+        shell: Rscript {0}
+        run: |
+          pkgload::load_all()
+          fit <- lm(mpg ~ splines::ns(wt, df = 3) + factor(am), data = mtcars)
+          dir.create("continuous-plots")
+          for (mode in c("contrasts", "curve")) {
+            p <- forest_model(fit, continuous = list(
+              wt = forest_continuous(at = 2:5, reference = 3, display = mode,
+                                     label = "Weight (1000 lb)")),
+              recalculate_width = 9, recalculate_height = 5)
+            ggplot2::ggsave(file.path("continuous-plots", paste0(mode, ".png")),
+                            p, width = 9, height = 5, dpi = 160)
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: continuous-predictor-plots
+          path: continuous-plots

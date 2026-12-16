@@ -51,6 +51,7 @@ utils::globalVariables(names = c(
   "study",
   "trans",
   "p.value",
+  "p.global",
   "model_name",
   ".subheading",
   "line_x",

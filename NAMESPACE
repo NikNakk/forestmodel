@@ -2,6 +2,7 @@
 
 export(default_forest_panels)
 export(forest_breaks)
+export(forest_continuous)
 export(forest_model)
 export(forest_model_format_options)
 export(forest_panel)

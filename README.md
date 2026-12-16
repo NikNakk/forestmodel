@@ -73,3 +73,33 @@ print(forest_model(coxph(Surv(time, status) ~ ., pretty_lung),
 ```
 
 <img src="man/figures/README-select_variables-1.png" width="100%" />
+
+### Continuous predictors
+
+Display adjusted contrasts for a spline or other continuous predictor rather
+than its individual basis coefficients:
+
+```r
+fit <- lm(mpg ~ splines::ns(wt, df = 3) + factor(am), data = mtcars)
+forest_model(fit, continuous = list(
+  wt = forest_continuous(at = 2:5, reference = 3, label = "Weight (1000 lb)")
+))
+forest_model(fit, continuous = list(
+  wt = forest_continuous(at = 2:5, reference = 3, display = "curve")
+))
+```
+
+Names in `continuous` refer to the original predictor. The curve shows the
+predictor vertically and its contrast on the common forest axis, with a
+pointwise confidence band. For logistic and Cox models, the log-scale
+contrasts are exponentiated for display as usual. The joint Wald p-value
+is reported on the heading row; it is not a test of non-linearity.
+Use `return_data = TRUE` for extracted values (dense curve values are in
+the `.curve` list-column). Supply `continuous_data` if original data cannot
+be recovered, preserving original row names. `continuous_vcov` overrides
+the covariance matrix only for the requested continuous contrasts.
+The feature is opt-in and currently supports single, additive fits using
+`lm`, `glm` and ordinary `coxph`. Interactions involving the predictor,
+offsets, special Cox terms and rank-deficient fits are not supported.
+Curve ticks must be equally spaced, with the reference inside their range;
+explicit limits must contain the full confidence band.

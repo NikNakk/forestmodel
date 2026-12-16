@@ -96,6 +96,27 @@ panel_forest_plot <- function(forest_data,
 
   max_y <- max(mapped_data$y)
 
+  # Dense curves live in a list-column at the first equally spaced tick row.
+  # This preserves the public row-based text layout and the common effect axis.
+  curve_data <- NULL
+  if (".curve" %in% names(forest_data)) {
+    anchors <- which(vapply(forest_data$.curve, function(x) is.data.frame(x) && nrow(x) > 0L, logical(1)))
+    curve_data <- bind_rows(lapply(anchors, function(i) {
+      values <- forest_data$.curve[[i]]
+      tick_rows <- which(seq_len(nrow(forest_data)) >= i &
+                           forest_data$row_type %in% "curve_tick")
+      # Only the contiguous tick rows belonging to this anchor.
+      tick_rows <- tick_rows[seq_len(match(FALSE, c(diff(tick_rows) == 1L, FALSE)))]
+      y_top <- mapped_data$y[i]
+      y_bottom <- mapped_data$y[utils::tail(tick_rows, 1L)]
+      r <- range(values$continuous_value)
+      tibble(x = values$estimate, xmin = values$conf.low, xmax = values$conf.high,
+             y = y_top + (values$continuous_value - r[1L]) / diff(r) * (y_bottom - y_top),
+             group = i)
+    }))
+    if (nrow(curve_data) == 0L) curve_data <- NULL
+  }
+
   panel_positions <- lapply(panels, function(panel) {
     tibble(
       width = panel$width %||% NA,
@@ -132,7 +153,7 @@ panel_forest_plot <- function(forest_data,
   forest_panel <- which(panel_positions$item == "forest")
 
   if (is.null(limits)) {
-    x_min_max <- c(mapped_data$xmin, mapped_data$xmax)
+    x_min_max <- c(mapped_data$xmin, mapped_data$xmax, curve_data$xmin, curve_data$xmax)
     x_min_max <- x_min_max[is.finite(x_min_max)]
     forest_min_max <- range(x_min_max)
     if (!is.na(forest_line_x <- panel_positions$line_x[forest_panel])) {
@@ -147,6 +168,17 @@ panel_forest_plot <- function(forest_data,
     }
   } else {
     forest_min_max <- limits
+  }
+
+  if (!is.null(curve_data)) {
+    if (any(!is.finite(c(curve_data$x, curve_data$xmin, curve_data$xmax)))) {
+      stop("Continuous curves require finite estimates and confidence intervals")
+    }
+    if (any(c(curve_data$xmin, curve_data$xmax) < forest_min_max[1L] |
+            c(curve_data$xmin, curve_data$xmax) > forest_min_max[2L])) {
+      stop("Explicit forest limits must contain the entire continuous confidence band")
+    }
+    if (diff(forest_min_max) == 0) forest_min_max <- forest_min_max + c(-1, 1)
   }
 
   if (!is.null(recalculate_height) && !(identical(recalculate_height, FALSE))) {
@@ -342,6 +374,16 @@ panel_forest_plot <- function(forest_data,
         forest_rectangles,
         fill = "#EFEFEF"
       )
+  }
+  if (!is.null(curve_data)) {
+    curve_polygons <- bind_rows(lapply(split(curve_data, curve_data$group), function(d) {
+      tibble(x = c(d$xmin, rev(d$xmax)), y = c(d$y, rev(d$y)), group = d$group[1L])
+    }))
+    main_plot <- main_plot +
+      geom_polygon(aes(x, y, group = group), data = curve_polygons,
+                   fill = format_options$colour, alpha = 0.18) +
+      geom_path(aes(x, y, group = group), data = curve_data,
+                colour = format_options$colour)
   }
   if (any(mapped_data$diamond)) {
     main_plot <- main_plot +

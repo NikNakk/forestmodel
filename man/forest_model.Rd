@@ -22,7 +22,10 @@ forest_model(
   merge_models = FALSE,
   exclude_infinite_cis = TRUE,
   show_global_p = c("none", "bottom", "aside"),
-  n_logical_true_only = FALSE
+  n_logical_true_only = FALSE,
+  continuous = NULL,
+  continuous_data = NULL,
+  continuous_vcov = NULL
 )
 }
 \arguments{
@@ -73,6 +76,13 @@ displayed as text. Defaults to \code{TRUE}, since otherwise plot is malformed}
 
 \item{n_logical_true_only}{whether to only count TRUE values in n for logical
 covariates}
+
+\item{continuous}{Named list of specifications from \code{\link{forest_continuous}}.
+Names are original numeric predictor names, not spline expressions.}
+
+\item{continuous_data}{Optional original fitting data for continuous effects. Row names must match the model frame; required when raw data cannot be recovered.}
+
+\item{continuous_vcov}{Optional named coefficient covariance matrix for continuous effects only. The other coefficient intervals are unchanged.}
 }
 \value{
 A ggplot ready for display or saving, or (with \code{return_data == TRUE},
@@ -88,6 +98,15 @@ This function takes the model output from one of the common model functions in
  \code{\link[survival]{coxph}}). If a \code{label} attribute was present on any of the
  columns in the original data (e.g. from the \code{labelled} package),
  this label is used in preference to the column name.
+
+ Continuous effects are opt-in. They represent differences in the linear
+ predictor relative to a specified value, exponentiated only for display when
+ requested. Wald intervals are pointwise; the overall p-value is a joint Wald
+ test of the predictor's coefficients, not a test of non-linearity. Counts on
+ heading rows refer to the complete analysis sample, not individual contrasts.
+ Single-model additive lm, glm and ordinary coxph fits are supported; interactions
+ involving the selected predictor, offsets and special Cox terms are unsupported.
+ Curves require equally spaced tick values and limits containing the entire band.
 
  The \code{panels} parameter is a \code{list} of lists each of which have an element
  \code{width}
