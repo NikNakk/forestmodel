@@ -22,6 +22,7 @@ test_that("forest_rma works", {
       recalculate_height = FALSE
     )
 
+    skip_if(Sys.info()[["sysname"]] != "Linux", "Canonical SVG snapshots use Linux fonts")
     vdiffr::expect_doppelganger("Sample forest RMA plot for dat.bcg", fr)
   }
 })

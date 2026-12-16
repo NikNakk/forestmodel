@@ -94,7 +94,7 @@ continuous_effect_rows <- function(model, variable, spec, data, vcov_matrix = NU
     spec$by <- NULL
     parts <- lapply(levels, function(value) {
       one <- spec
-      one$condition <- c(spec$condition, setNames(list(value), by))
+      one$condition <- c(spec$condition, stats::setNames(list(value), by))
       continuous_effect_rows(model, variable, one, data, vcov_matrix)
     })
     return(list(rows = dplyr::bind_rows(lapply(parts, function(x) x$rows)),

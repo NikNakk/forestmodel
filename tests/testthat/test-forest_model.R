@@ -26,5 +26,6 @@ test_that("forest_model function returns expected output", {
       recalculate_height = FALSE
     )
 
+  skip_if(Sys.info()[["sysname"]] != "Linux", "Canonical SVG snapshots use Linux fonts")
   vdiffr::expect_doppelganger("Sample forest_model plot for lung", fm$plot)
 })

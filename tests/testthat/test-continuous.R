@@ -109,6 +109,11 @@ test_that("curve geometry stays aligned with tick rows and common null axis", {
   expect_equal(path$x, curve$estimate)
   tick_y <- nrow(rows) + 1 - which(rows$row_type == "curve_tick")
   expect_equal(range(path$y), range(tick_y))
+  text <- dplyr::bind_rows(lapply(Filter(function(l) inherits(l$geom, "GeomText"),
+                                         p$plot$layers), function(l) l$data))
+  expect_true(all(rows$level[which(rows$row_type == "curve_tick")] %in% text$label))
+  expect_true(any(grepl("^Overall:", text$label)))
+
   expect_equal(path$y[curve$reference], mean(range(tick_y)))
   expect_equal(ribbon$x, c(curve$conf.low, rev(curve$conf.high)))
   expect_equal(nrow(ribbon), 2L * nrow(curve))
