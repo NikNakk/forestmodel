@@ -8,7 +8,7 @@ default_forest_panels(
   model = NULL,
   factor_separate_line = FALSE,
   measure = NULL,
-  trans_char = "I"
+  trans_char = "I", which_global_p = c("sctest", "logtest", "waldtest")
 )
 }
 \arguments{
@@ -20,6 +20,7 @@ factors have their name on separate line}
 \item{measure}{label for main forest plot}
 
 \item{trans_char}{character representation of transform for axes}
+\item{which_global_p}{Cox model-level significance test label.}
 }
 \value{
 `list` ready to be passed to `forest_model`

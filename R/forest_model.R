@@ -29,6 +29,7 @@
 #' - 'none', don't show.
 #' - 'bottom', show global p value in the bottom.
 #' - 'aside', show global p value along with 'Reference', this is useful when you plot a list of models.
+#' @param which_global_p Cox model-level test: score (default), likelihood-ratio, or Wald.
 #' @param n_logical_true_only whether to only count TRUE values in n for logical
 #'   covariates
 #'
@@ -133,7 +134,7 @@
 #'
 #' print(forest_model(glm(outcome ~ ., binomial(), data_for_logistic)))
 forest_model <- function(model,
-                         panels = default_forest_panels(model, factor_separate_line = factor_separate_line),
+                         panels = default_forest_panels(model, factor_separate_line = factor_separate_line, which_global_p = which_global_p),
                          covariates = NULL, exponentiate = NULL, funcs = NULL,
                          factor_separate_line = FALSE,
                          format_options = forest_model_format_options(),
@@ -142,8 +143,10 @@ forest_model <- function(model,
                          recalculate_width = TRUE, recalculate_height = TRUE,
                          model_list = NULL, merge_models = FALSE, exclude_infinite_cis = TRUE,
                          show_global_p = c("none", "bottom", "aside"),
-                         n_logical_true_only = FALSE) {
+                         n_logical_true_only = FALSE,
+                         which_global_p = c("sctest", "logtest", "waldtest")) {
   show_global_p <- match.arg(show_global_p)
+  which_global_p <- match.arg(which_global_p)
   mapping <- aes(estimate, xmin = conf.low, xmax = conf.high)
   if (!is.null(model_list)) {
     if (!is.list(model_list)) {
@@ -160,14 +163,14 @@ forest_model <- function(model,
       model_names[need_names] <- model_names_needed
     }
     if (!merge_models) {
-      mapping <- c(mapping, aes(section = model_name))
+      mapping <- c(mapping, aes(section = factor(model_name, levels = unique(model_name))))
     }
     if (is.null(exponentiate)) {
       exponentiate <- inherits(model_list[[1]], "coxph") ||
         (inherits(model_list[[1]], "glm") && model_list[[1]]$family$link == "logit")
     }
     if (missing(panels)) {
-      panels <- default_forest_panels(model_list[[1]], factor_separate_line = factor_separate_line)
+      panels <- default_forest_panels(model_list[[1]], factor_separate_line = factor_separate_line, which_global_p = which_global_p)
     }
   } else {
     if (is.null(exponentiate)) {
@@ -188,16 +191,25 @@ forest_model <- function(model,
 
     if (show_global_p != "none") {
       if (inherits(model, "coxph")) {
-        p_val <- as.numeric(summary(model)$sctest[3])
+        test <- summary(model)[[which_global_p]]
+        p_val <- if (length(test) >= 3L) as.numeric(test[3L]) else NA_real_
+        test_label <- global_p_label(which_global_p)
         if (show_global_p == "bottom") {
-          label <- paste("Global p", format.pval(p_val, digits = 1, eps = 1e-3))
+          label <- paste0("Global p (", test_label, "): ", format.pval(p_val, digits = 1, eps = 1e-3))
           forest_terms <- forest_terms %>%
             dplyr::add_row(term_label = "Global p", variable = label)
         } else if (show_global_p == "aside") {
           if (length(unique(forest_terms$term_label)) > 1) {
             warning("It is not recommended to show global p value aside 'reference' if there is more than 1 variable.\nThey share the same p value.", immediate. = TRUE)
           }
-          forest_terms$p.value[forest_terms$reference] <- p_val
+          if (any(forest_terms$reference, na.rm = TRUE)) {
+            forest_terms$p.value[which(forest_terms$reference)] <- p_val
+          } else {
+            # There is no categorical reference on which to show the global p.
+            # Never replace a coefficient's own p-value.
+            label <- paste0("Global p (", test_label, "): ", format.pval(p_val, digits = 1, eps = 1e-3))
+            forest_terms <- dplyr::add_row(forest_terms, term_label = "Global p", variable = label)
+          }
         }
       }
     }

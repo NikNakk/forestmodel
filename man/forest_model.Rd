@@ -6,7 +6,7 @@
 \usage{
 forest_model(
   model,
-  panels = default_forest_panels(model, factor_separate_line = factor_separate_line),
+  panels = default_forest_panels(model, factor_separate_line = factor_separate_line, which_global_p = which_global_p),
   covariates = NULL,
   exponentiate = NULL,
   funcs = NULL,
@@ -22,7 +22,8 @@ forest_model(
   merge_models = FALSE,
   exclude_infinite_cis = TRUE,
   show_global_p = c("none", "bottom", "aside"),
-  n_logical_true_only = FALSE
+  n_logical_true_only = FALSE,
+  which_global_p = c("sctest", "logtest", "waldtest")
 )
 }
 \arguments{
@@ -72,6 +73,8 @@ displayed as text. Defaults to \code{TRUE}, since otherwise plot is malformed}
 
 \item{n_logical_true_only}{whether to only count TRUE values in n for logical
 covariates}
+
+\item{which_global_p}{Cox model-level test: score (default), likelihood-ratio, or Wald.}
 }
 \value{
 A ggplot ready for display or saving, or (with \code{return_data == TRUE},

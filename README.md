@@ -73,3 +73,5 @@ print(forest_model(coxph(Surv(time, status) ~ ., pretty_lung),
 ```
 
 <img src="man/figures/README-select_variables-1.png" width="100%" />
+
+See the [publication customisation guide](inst/doc/customisation.md) for headings, custom p-values, model lists, limits and fixed-size exports.
